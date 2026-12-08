@@ -78,8 +78,8 @@ class VendorRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('v')
             ->where('v.specId NOT IN (:testIds) OR v.specId IS NULL')
             ->setParameter('testIds', Vendor::TEST_VENDOR_IDS)
-            ->orderBy('v.deviceCount', 'DESC')
-            ->addOrderBy('v.name', 'ASC')
+            ->orderBy('v.deviceCount', \SortDirection::Descending)
+            ->addOrderBy('v.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }
@@ -95,7 +95,7 @@ class VendorRepository extends ServiceEntityRepository
             ->where('v.deviceCount > 0')
             ->andWhere('v.specId NOT IN (:testIds) OR v.specId IS NULL')
             ->setParameter('testIds', Vendor::TEST_VENDOR_IDS)
-            ->orderBy('v.deviceCount', 'DESC')
+            ->orderBy('v.deviceCount', \SortDirection::Descending)
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();

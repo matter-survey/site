@@ -39,7 +39,7 @@ final class OtelMonologProcessorTest extends TestCase
     public function testLogOutsideSpanHasNoTraceContext(): void
     {
         $record = new LogRecord(new \DateTimeImmutable(), 'app', Level::Info, 'hello');
-        $processed = (new OtelMonologProcessor())($record);
+        $processed = new OtelMonologProcessor()($record);
 
         $this->assertArrayNotHasKey('trace_id', $processed->extra);
         $this->assertArrayNotHasKey('span_id', $processed->extra);
@@ -53,7 +53,7 @@ final class OtelMonologProcessorTest extends TestCase
 
         try {
             $record = new LogRecord(new \DateTimeImmutable(), 'app', Level::Info, 'hello');
-            $processed = (new OtelMonologProcessor())($record);
+            $processed = new OtelMonologProcessor()($record);
 
             $this->assertSame($span->getContext()->getTraceId(), $processed->extra['trace_id'] ?? null);
             $this->assertSame($span->getContext()->getSpanId(), $processed->extra['span_id'] ?? null);
@@ -77,7 +77,7 @@ final class OtelMonologProcessorTest extends TestCase
                 'hello',
                 extra: ['existing' => 'value'],
             );
-            $processed = (new OtelMonologProcessor())($record);
+            $processed = new OtelMonologProcessor()($record);
 
             $this->assertSame('value', $processed->extra['existing']);
             $this->assertArrayHasKey('trace_id', $processed->extra);

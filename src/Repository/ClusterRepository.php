@@ -56,8 +56,8 @@ class ClusterRepository extends ServiceEntityRepository
     public function findAllGroupedByCategory(): array
     {
         $clusters = $this->createQueryBuilder('c')
-            ->orderBy('c.category', 'ASC')
-            ->addOrderBy('c.name', 'ASC')
+            ->orderBy('c.category', \SortDirection::Ascending)
+            ->addOrderBy('c.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -81,7 +81,7 @@ class ClusterRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('c')
             ->where('c.category = :category')
             ->setParameter('category', $category)
-            ->orderBy('c.name', 'ASC')
+            ->orderBy('c.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }
@@ -96,7 +96,7 @@ class ClusterRepository extends ServiceEntityRepository
         $result = $this->createQueryBuilder('c')
             ->select('DISTINCT c.category')
             ->where('c.category IS NOT NULL')
-            ->orderBy('c.category', 'ASC')
+            ->orderBy('c.category', \SortDirection::Ascending)
             ->getQuery()
             ->getSingleColumnResult();
 
@@ -113,7 +113,7 @@ class ClusterRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('c')
             ->where('c.isGlobal = :isGlobal')
             ->setParameter('isGlobal', true)
-            ->orderBy('c.name', 'ASC')
+            ->orderBy('c.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }
@@ -128,7 +128,7 @@ class ClusterRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('c')
             ->where('c.isGlobal = :isGlobal')
             ->setParameter('isGlobal', false)
-            ->orderBy('c.name', 'ASC')
+            ->orderBy('c.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }
@@ -143,7 +143,7 @@ class ClusterRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('c')
             ->where('c.name LIKE :query')
             ->setParameter('query', '%'.$query.'%')
-            ->orderBy('c.name', 'ASC')
+            ->orderBy('c.name', \SortDirection::Ascending)
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();

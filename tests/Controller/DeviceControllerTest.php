@@ -110,6 +110,31 @@ final class DeviceControllerTest extends WebTestCase
         $this->assertSelectorExists('.device-header');
     }
 
+    public function testDeviceShowsDistinctEndpointsAndMostRecentlyObservedFirmware(): void
+    {
+        $client = self::createClient();
+        $devices = self::getContainer()->get(\App\Repository\DeviceRepository::class);
+        $id = $devices->upsertDevice([
+            'vendor_id' => 4874,
+            'vendor_name' => 'Eve',
+            'product_id' => 31420,
+            'product_name' => 'Versioned Light',
+        ]);
+        $devices->upsertEndpoint($id, ['endpoint_id' => 1], '2', '9');
+        $devices->upsertEndpoint($id, ['endpoint_id' => 1, 'server_clusters' => [5]], '2', '10');
+        self::getContainer()->get(\Doctrine\ORM\EntityManagerInterface::class)->getConnection()
+            ->update('product_endpoints', ['last_seen' => '2020-01-01'], ['device_id' => $id, 'software_version' => '9']);
+
+        $latest = self::getContainer()->get(\App\Service\DeviceScoreService::class)->getLatestVersionEndpoints($id);
+        $this->assertSame('10', $latest[0]['software_version']);
+        $client->request('GET', '/device/versioned-light-4874-31420');
+        $this->assertResponseIsSuccessful();
+        $this->assertSelectorTextContains('.aeo-lede', '1 endpoint observed');
+        $this->assertSelectorTextContains('.hardware-group h4', 'Hardware: 2');
+        $this->assertSelectorTextContains('.version-label', 'SW: 10 Latest Seen');
+        $this->assertSelectorCount(2, '.version-group');
+    }
+
     public function testDeviceShowPageDisplaysEndpoints(): void
     {
         $client = self::createClient();
@@ -497,7 +522,7 @@ final class DeviceControllerTest extends WebTestCase
 
         $this->assertResponseIsSuccessful();
         $this->assertSelectorExists('.active-filters');
-        $this->assertSelectorTextContains('.active-filter', 'With Scene control');
+        $this->assertSelectorTextContains('.active-filter', 'With Scene storage');
     }
 
     public function testIndexPageCombinedCoordinationFilters(): void

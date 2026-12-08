@@ -18,6 +18,28 @@ class ClusterVersionRepository extends ServiceEntityRepository
         parent::__construct($registry, ClusterVersion::class);
     }
 
+    /** @return array<int, string> */
+    public function findEarliestReleaseByCluster(): array
+    {
+        return $this->getEntityManager()->getConnection()->fetchAllKeyValue(
+            "SELECT cluster_id, MIN(matter_version) FROM cluster_versions WHERE matter_version != 'master' GROUP BY cluster_id"
+        );
+    }
+
+    /**
+     * @return list<array{matterVersion: string, clusterRevision: ?int}>
+     */
+    public function findTimeline(int $clusterId): array
+    {
+        return $this->createQueryBuilder('cv')
+            ->select('cv.matterVersion', 'cv.clusterRevision')
+            ->where('cv.clusterId = :id')
+            ->setParameter('id', $clusterId)
+            ->orderBy('cv.matterVersion', \SortDirection::Ascending)
+            ->getQuery()
+            ->getResult();
+    }
+
     /**
      * @return list<ClusterVersion> ordered by Matter version ascending
      */
@@ -26,7 +48,7 @@ class ClusterVersionRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('cv')
             ->where('cv.clusterId = :id')
             ->setParameter('id', $clusterId)
-            ->orderBy('cv.matterVersion', 'ASC')
+            ->orderBy('cv.matterVersion', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }
@@ -39,7 +61,7 @@ class ClusterVersionRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('cv')
             ->where('cv.matterVersion = :v')
             ->setParameter('v', $matterVersion)
-            ->orderBy('cv.clusterId', 'ASC')
+            ->orderBy('cv.clusterId', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }
@@ -54,7 +76,7 @@ class ClusterVersionRepository extends ServiceEntityRepository
     {
         $result = $this->createQueryBuilder('cv')
             ->select('DISTINCT cv.matterVersion')
-            ->orderBy('cv.matterVersion', 'DESC')
+            ->orderBy('cv.matterVersion', \SortDirection::Descending)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
@@ -73,7 +95,7 @@ class ClusterVersionRepository extends ServiceEntityRepository
             ->select('DISTINCT cv.matterVersion')
             ->where('cv.matterVersion != :master')
             ->setParameter('master', 'master')
-            ->orderBy('cv.matterVersion', 'DESC')
+            ->orderBy('cv.matterVersion', \SortDirection::Descending)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();

@@ -6,6 +6,8 @@ namespace App\Tests\Controller;
 
 use App\Repository\ClusterRepository;
 use App\Repository\ClusterVersionRepository;
+use App\Repository\DeviceRepository;
+use App\Service\DeviceScoreService;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
@@ -1190,13 +1192,18 @@ final class StatsControllerTest extends WebTestCase
     public function testDeviceTypeShowPageShowsStarRatings(): void
     {
         $client = self::createClient();
-        $crawler = $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_GET, '/device-types/256');
+        $device = self::getContainer()->get(DeviceRepository::class)->getDeviceBySlug('eve-energy-4874-101');
+        $this->assertNotNull($device);
+        self::getContainer()->get(DeviceScoreService::class)->updateDeviceScoreCache((int) $device['id']);
 
-        $this->assertResponseIsSuccessful();
+        foreach (['rating', 'recent'] as $sort) {
+            $client->request(\Symfony\Component\HttpFoundation\Request::METHOD_GET, '/device-types/266', ['sort' => $sort]);
 
-        // If there are devices, they may have star badges (depends on cached scores)
-        $deviceCards = $crawler->filter('.device-card');
-        $this->assertGreaterThanOrEqual(0, $deviceCards->count());
+            $this->assertResponseIsSuccessful();
+            $this->assertSelectorTextContains('.device-card', '1 endpoint');
+            $this->assertSelectorTextContains('.device-card .badge-binding', 'Binding');
+            $this->assertSelectorTextContains('.device-card .badge-rating', '★');
+        }
     }
 
     public function testDeviceTypeShowPagePaginationPreservesSort(): void

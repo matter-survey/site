@@ -46,7 +46,7 @@ class ProductEndpointRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('pe')
             ->andWhere('pe.product = :productId')
             ->setParameter('productId', $productId)
-            ->orderBy('pe.endpointId', 'ASC')
+            ->orderBy('pe.endpointId', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }
@@ -76,7 +76,7 @@ class ProductEndpointRepository extends ServiceEntityRepository
             $qb->andWhere('pe.softwareVersion IS NULL');
         }
 
-        return $qb->orderBy('pe.endpointId', 'ASC')
+        return $qb->orderBy('pe.endpointId', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }

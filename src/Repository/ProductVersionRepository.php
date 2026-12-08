@@ -46,7 +46,7 @@ class ProductVersionRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('pv')
             ->andWhere('pv.product = :productId')
             ->setParameter('productId', $productId)
-            ->orderBy('pv.lastSeen', 'DESC')
+            ->orderBy('pv.lastSeen', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
     }

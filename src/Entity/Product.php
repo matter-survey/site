@@ -16,6 +16,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_products_vendor', columns: ['vendor_id'])]
 #[ORM\Index(name: 'idx_products_product', columns: ['product_id'])]
 #[ORM\Index(name: 'idx_products_vendor_fk', columns: ['vendor_fk'])]
+#[ORM\Index(name: 'idx_products_vendor_product_name', columns: ['vendor_fk', 'product_name'])]
 #[ORM\Index(name: 'idx_products_slug', columns: ['slug'])]
 class Product
 {

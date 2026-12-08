@@ -97,8 +97,8 @@ class ProductRepository extends ServiceEntityRepository
     public function findAllOrderedBySubmissionCount(int $limit = 100, int $offset = 0): array
     {
         return $this->createQueryBuilder('p')
-            ->orderBy('p.submissionCount', 'DESC')
-            ->addOrderBy('p.lastSeen', 'DESC')
+            ->orderBy('p.submissionCount', \SortDirection::Descending)
+            ->addOrderBy('p.lastSeen', \SortDirection::Descending)
             ->setMaxResults($limit)
             ->setFirstResult($offset)
             ->getQuery()
@@ -115,8 +115,8 @@ class ProductRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('p')
             ->where('p.vendor = :vendor')
             ->setParameter('vendor', $vendor)
-            ->orderBy('p.submissionCount', 'DESC')
-            ->addOrderBy('p.lastSeen', 'DESC')
+            ->orderBy('p.submissionCount', \SortDirection::Descending)
+            ->addOrderBy('p.lastSeen', \SortDirection::Descending)
             ->setMaxResults($limit)
             ->setFirstResult($offset)
             ->getQuery()
@@ -133,7 +133,7 @@ class ProductRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('p')
             ->where('p.vendorId = :vendorId')
             ->setParameter('vendorId', $specId)
-            ->orderBy('p.productName', 'ASC')
+            ->orderBy('p.productName', \SortDirection::Ascending)
             ->setMaxResults($limit)
             ->setFirstResult($offset)
             ->getQuery()
@@ -177,7 +177,7 @@ class ProductRepository extends ServiceEntityRepository
             ->where('p.vendorName LIKE :like')
             ->orWhere('p.productName LIKE :like')
             ->setParameter('like', "%$query%")
-            ->orderBy('p.submissionCount', 'DESC')
+            ->orderBy('p.submissionCount', \SortDirection::Descending)
             ->setMaxResults($limit);
 
         // DQL has no portable CAST; for numeric search terms, match the
@@ -234,7 +234,7 @@ class ProductRepository extends ServiceEntityRepository
             ->where('p.commissioningInitialStepsInstruction IS NOT NULL')
             ->orWhere('p.factoryResetStepsInstruction IS NOT NULL')
             ->orWhere('p.commissioningCustomFlowUrl IS NOT NULL')
-            ->orderBy('p.productName', 'ASC')
+            ->orderBy('p.productName', \SortDirection::Ascending)
             ->setMaxResults($limit)
             ->setFirstResult($offset)
             ->getQuery()
@@ -321,7 +321,7 @@ class ProductRepository extends ServiceEntityRepository
             ->where('p.commissioningInitialStepsHint IS NOT NULL')
             ->orWhere('p.commissioningInitialStepsInstruction IS NOT NULL')
             ->groupBy('hint')
-            ->orderBy('hint', 'ASC')
+            ->orderBy('hint', \SortDirection::Ascending)
             ->getQuery()
             ->getArrayResult();
 
@@ -338,7 +338,7 @@ class ProductRepository extends ServiceEntityRepository
             $grouped[$hint] = [
                 'count' => (int) $row['total'],
                 'products' => $qb
-                    ->orderBy('p.productName', 'ASC')
+                    ->orderBy('p.productName', \SortDirection::Ascending)
                     ->setMaxResults($perGroup)
                     ->getQuery()
                     ->getResult(),
@@ -357,7 +357,7 @@ class ProductRepository extends ServiceEntityRepository
     {
         return $this->createQueryBuilder('p')
             ->where('p.icdUserActiveModeTriggerInstruction IS NOT NULL')
-            ->orderBy('p.productName', 'ASC')
+            ->orderBy('p.productName', \SortDirection::Ascending)
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();

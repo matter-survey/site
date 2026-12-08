@@ -46,7 +46,7 @@ class SubmissionRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('s')
             ->andWhere('s.installationId = :installationId')
             ->setParameter('installationId', $installationId)
-            ->orderBy('s.submittedAt', 'DESC')
+            ->orderBy('s.submittedAt', \SortDirection::Descending)
             ->getQuery()
             ->getResult();
     }
