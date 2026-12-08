@@ -35,8 +35,8 @@ class DeviceTypeRepository extends ServiceEntityRepository
     public function findAllGroupedByCategory(): array
     {
         $deviceTypes = $this->createQueryBuilder('dt')
-            ->orderBy('dt.displayCategory', 'ASC')
-            ->addOrderBy('dt.name', 'ASC')
+            ->orderBy('dt.displayCategory', \SortDirection::Ascending)
+            ->addOrderBy('dt.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -60,7 +60,7 @@ class DeviceTypeRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('dt')
             ->where('dt.displayCategory = :category')
             ->setParameter('category', $category)
-            ->orderBy('dt.name', 'ASC')
+            ->orderBy('dt.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }
@@ -75,7 +75,7 @@ class DeviceTypeRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('dt')
             ->where('dt.category = :category')
             ->setParameter('category', $category)
-            ->orderBy('dt.name', 'ASC')
+            ->orderBy('dt.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }
@@ -90,7 +90,7 @@ class DeviceTypeRepository extends ServiceEntityRepository
         $result = $this->createQueryBuilder('dt')
             ->select('DISTINCT dt.category')
             ->where('dt.category IS NOT NULL')
-            ->orderBy('dt.category', 'ASC')
+            ->orderBy('dt.category', \SortDirection::Ascending)
             ->getQuery()
             ->getSingleColumnResult();
 
@@ -117,7 +117,7 @@ class DeviceTypeRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('dt')
             ->where('dt.specVersion = :specVersion')
             ->setParameter('specVersion', $specVersion)
-            ->orderBy('dt.name', 'ASC')
+            ->orderBy('dt.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }
@@ -132,7 +132,7 @@ class DeviceTypeRepository extends ServiceEntityRepository
         $result = $this->createQueryBuilder('dt')
             ->select('DISTINCT dt.displayCategory')
             ->where('dt.displayCategory IS NOT NULL')
-            ->orderBy('dt.displayCategory', 'ASC')
+            ->orderBy('dt.displayCategory', \SortDirection::Ascending)
             ->getQuery()
             ->getSingleColumnResult();
 
@@ -149,7 +149,7 @@ class DeviceTypeRepository extends ServiceEntityRepository
         $result = $this->createQueryBuilder('dt')
             ->select('DISTINCT dt.specVersion')
             ->where('dt.specVersion IS NOT NULL')
-            ->orderBy('dt.specVersion', 'ASC')
+            ->orderBy('dt.specVersion', \SortDirection::Ascending)
             ->getQuery()
             ->getSingleColumnResult();
 
@@ -167,7 +167,7 @@ class DeviceTypeRepository extends ServiceEntityRepository
             ->select('dt.specVersion, COUNT(dt.id) as count')
             ->where('dt.specVersion IS NOT NULL')
             ->groupBy('dt.specVersion')
-            ->orderBy('dt.specVersion', 'ASC')
+            ->orderBy('dt.specVersion', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
 
@@ -213,7 +213,7 @@ class DeviceTypeRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('dt')
             ->where('dt.id IN (:ids)')
             ->setParameter('ids', $ids)
-            ->orderBy('dt.name', 'ASC')
+            ->orderBy('dt.name', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }
@@ -228,7 +228,7 @@ class DeviceTypeRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('dt')
             ->where('dt.name LIKE :query')
             ->setParameter('query', '%'.$query.'%')
-            ->orderBy('dt.name', 'ASC')
+            ->orderBy('dt.name', \SortDirection::Ascending)
             ->setMaxResults($limit)
             ->getQuery()
             ->getResult();

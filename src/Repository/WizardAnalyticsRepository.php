@@ -38,7 +38,7 @@ class WizardAnalyticsRepository extends ServiceEntityRepository
             ->select('w.category, COUNT(DISTINCT w.sessionId) as demand')
             ->where('w.category IS NOT NULL')
             ->groupBy('w.category')
-            ->orderBy('demand', 'DESC');
+            ->orderBy('demand', \SortDirection::Descending);
 
         if ($since instanceof \DateTimeInterface) {
             $qb->andWhere('w.createdAt >= :since')
@@ -127,7 +127,7 @@ class WizardAnalyticsRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('w')
             ->where('w.sessionId = :sessionId')
             ->setParameter('sessionId', $sessionId)
-            ->orderBy('w.step', 'DESC')
+            ->orderBy('w.step', \SortDirection::Descending)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();

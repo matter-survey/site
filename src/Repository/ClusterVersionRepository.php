@@ -35,7 +35,7 @@ class ClusterVersionRepository extends ServiceEntityRepository
             ->select('cv.matterVersion', 'cv.clusterRevision')
             ->where('cv.clusterId = :id')
             ->setParameter('id', $clusterId)
-            ->orderBy('cv.matterVersion', 'ASC')
+            ->orderBy('cv.matterVersion', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }
@@ -48,7 +48,7 @@ class ClusterVersionRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('cv')
             ->where('cv.clusterId = :id')
             ->setParameter('id', $clusterId)
-            ->orderBy('cv.matterVersion', 'ASC')
+            ->orderBy('cv.matterVersion', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }
@@ -61,7 +61,7 @@ class ClusterVersionRepository extends ServiceEntityRepository
         return $this->createQueryBuilder('cv')
             ->where('cv.matterVersion = :v')
             ->setParameter('v', $matterVersion)
-            ->orderBy('cv.clusterId', 'ASC')
+            ->orderBy('cv.clusterId', \SortDirection::Ascending)
             ->getQuery()
             ->getResult();
     }
@@ -76,7 +76,7 @@ class ClusterVersionRepository extends ServiceEntityRepository
     {
         $result = $this->createQueryBuilder('cv')
             ->select('DISTINCT cv.matterVersion')
-            ->orderBy('cv.matterVersion', 'DESC')
+            ->orderBy('cv.matterVersion', \SortDirection::Descending)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
@@ -95,7 +95,7 @@ class ClusterVersionRepository extends ServiceEntityRepository
             ->select('DISTINCT cv.matterVersion')
             ->where('cv.matterVersion != :master')
             ->setParameter('master', 'master')
-            ->orderBy('cv.matterVersion', 'DESC')
+            ->orderBy('cv.matterVersion', \SortDirection::Descending)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
