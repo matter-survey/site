@@ -1614,7 +1614,7 @@
                 <span class="badge badge-groups">Group control {{ helpTip('Via the Groups cluster, this device can be addressed as part of a group, so a single command can control it alongside other devices at once.', 'Group control') }}</span>
             {% endif %}
             {% if device.supports_scenes %}
-                <span class="badge badge-scenes">Scene control {{ helpTip('Via the Scenes cluster, this device can save and recall preset states — for example a "movie night" scene that sets brightness and color in one step.', 'Scene control') }}</span>
+                <span class="badge badge-scenes">{{ 'device_detail.stores_scenes'|trans }} {{ helpTip('device_detail.scene_storage_help'|trans, 'device_detail.stores_scenes'|trans) }}</span>
             {% endif %}
             {% if device.connectivity_types %}
                 {% set connTypes = device.connectivity_types|json_decode %}
@@ -1680,6 +1680,7 @@
     {# Human-friendly capabilities section #}
     {% include 'components/_capabilities.html.twig' with {
         capabilities: capabilities,
+        observedVersion: endpoints|first,
         deviceScore: deviceScore
     } %}
 
@@ -2080,8 +2081,8 @@
             {# Group endpoints by hardware version, then by software version #}
             {% set hwGroups = {} %}
             {% for ep in endpoints %}
-                {% set hwKey = ep.hardware_version ?? 'unknown' %}
-                {% set swKey = ep.software_version ?? 'unknown' %}
+                {% set hwKey = 'hw:' ~ (ep.hardware_version|json_encode) %}
+                {% set swKey = 'sw:' ~ (ep.software_version|json_encode) %}
                 {# Get current hw group or empty object #}
                 {% set currentHwGroup = hwGroups[hwKey] ?? {} %}
                 {# Get current sw group or empty array #}
@@ -2094,26 +2095,27 @@
                 {% set hwGroups = hwGroups|merge({(hwKey): currentHwGroup}) %}
             {% endfor %}
 
-            {% for hwVersion, swGroups in hwGroups %}
+            {% for swGroups in hwGroups %}
                 <div class="hardware-group" style="margin-bottom: 2rem;">
                     <h4 style="font-size: 1rem; color: var(--gray-600); margin-bottom: 0.75rem; padding-bottom: 0.5rem; border-bottom: 2px solid var(--gray-200);">
-                        Hardware: {{ hwVersion != 'unknown' ? hwVersion : 'N/A' }}
+                        Hardware: {{ (swGroups|first|first).hardware_version ?? 'N/A' }}
                     </h4>
 
+                    {% set isLatestHardware = loop.first %}
                     {% set swVersionKeys = swGroups|keys %}
 
-                    {% for swVersion, versionEndpoints in swGroups %}
+                    {% for versionEndpoints in swGroups %}
                         {% set swVersionIndex = loop.index0 %}
                         {# Hover details only for the latest version; older ones repeat mostly identical data #}
-                        {% set isLatestSw = loop.first %}
+                        {% set isLatestSw = isLatestHardware and loop.first %}
                         {# Look at next software version (older, since sorted DESC) within same hardware #}
                         {% set olderSwVersion = not loop.last ? swVersionKeys[swVersionIndex + 1] : null %}
 
                 <div class="version-group">
                     <div class="version-header">
                         <span class="version-label">
-                            SW: {{ swVersion != 'unknown' ? swVersion : 'N/A' }}
-                            {% if loop.first %}<span class="badge" style="margin-left: 0.5rem; font-size: 0.625rem;" title="Most recent version observed in our telemetry data">Latest Seen</span>{% endif %}
+                            SW: {{ (versionEndpoints|first).software_version ?? 'N/A' }}
+                            {% if isLatestSw %}<span class="badge" style="margin-left: 0.5rem; font-size: 0.625rem;" title="Most recent version observed in our telemetry data">Latest Seen</span>{% endif %}
                         </span>
                         <span class="endpoint-count">{{ versionEndpoints|length }} endpoint{{ versionEndpoints|length != 1 ? 's' : '' }}</span>
                     </div>

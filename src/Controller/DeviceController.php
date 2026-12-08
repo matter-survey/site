@@ -15,6 +15,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Cache\CacheInterface;
+use Symfony\Contracts\Cache\ItemInterface;
 
 class DeviceController extends AbstractController
 {
@@ -25,6 +27,7 @@ class DeviceController extends AbstractController
         private readonly MatterRegistry $matterRegistry,
         private readonly DeviceScoreService $deviceScoreService,
         private readonly CapabilityService $capabilityService,
+        private readonly CacheInterface $cache,
     ) {
     }
 
@@ -48,17 +51,24 @@ class DeviceController extends AbstractController
             throw $this->createNotFoundException(\sprintf('Page %d does not exist (last page is %d).', $page, $totalPages));
         }
 
-        $stats = $this->telemetryService->getStats();
+        [$stats, $facets] = $this->cache->get('device_index_global_counts.v1', function (ItemInterface $item): array {
+            $item->expiresAfter(60);
+            $stats = $this->telemetryService->getStats();
+            $facets = [
+                'connectivity' => $this->deviceRepo->getConnectivityFacets(),
+                'coordination' => [
+                    'binding' => ['with' => $stats['bindable_devices']],
+                    'groups' => ['with' => $stats['groups_devices']],
+                    'scenes' => ['with' => $stats['scenes_devices']],
+                ],
+                'vendors' => $this->deviceRepo->getVendorFacets(15),
+                'device_types' => $this->deviceRepo->getDeviceTypeFacets(15),
+                'star_ratings' => $this->deviceRepo->getStarRatingFacets(),
+                'capabilities' => $this->deviceRepo->getCapabilityFacets(),
+            ];
 
-        // Get facet data for filters
-        $facets = [
-            'connectivity' => $this->deviceRepo->getConnectivityFacets(),
-            'coordination' => $this->deviceRepo->getCoordinationFacets(),
-            'vendors' => $this->deviceRepo->getVendorFacets(15),
-            'device_types' => $this->deviceRepo->getDeviceTypeFacets(15),
-            'star_ratings' => $this->deviceRepo->getStarRatingFacets(),
-            'capabilities' => $this->deviceRepo->getCapabilityFacets(),
-        ];
+            return [$stats, $facets];
+        });
 
         // Fetch cached device scores for display
         $deviceIds = array_column($devices, 'id');
@@ -275,10 +285,10 @@ class DeviceController extends AbstractController
         $versions = $this->deviceRepo->getDeviceVersions($id);
 
         // Build device compatibility map based on client clusters (can control/read from)
-        $compatibleDevices = $this->buildCompatibilityMap($id, $endpoints);
+        $compatibleDevices = $this->buildCompatibilityMap($id, $endpoints, true);
 
         // Build inverse compatibility map based on server clusters (can provide data to)
-        $canProvideToDevices = $this->buildInverseCompatibilityMap($id, $endpoints);
+        $canProvideToDevices = $this->buildCompatibilityMap($id, $endpoints, false);
 
         // Get frequently paired products (from installation data)
         $frequentlyPairedWith = $this->deviceRepo->getFrequentlyPairedProducts($id, 2, 8);
@@ -331,7 +341,7 @@ class DeviceController extends AbstractController
             'deviceScore' => $deviceScore,
             'capabilities' => $capabilities,
             'aeoProduct' => $aeoProduct,
-            'aeoEndpointCount' => \count($endpoints),
+            'aeoEndpointCount' => (int) $device['endpoint_count'],
             'aeoDateModified' => $aeoDateModified,
             'aeoBreadcrumbs' => $aeoBreadcrumbs,
         ]);
@@ -374,12 +384,9 @@ class DeviceController extends AbstractController
     }
 
     /**
-     * Build a map of compatible devices based on client clusters.
-     * For each client cluster on this device, find devices with matching server clusters.
-     *
      * @return array<int, array{name: string, devices: array, total: int}>
      */
-    private function buildCompatibilityMap(int $deviceId, array $endpoints): array
+    private function buildCompatibilityMap(int $deviceId, array $endpoints, bool $matchServers): array
     {
         // System/infrastructure clusters to skip (not interesting for device-to-device communication)
         $skipClusters = [
@@ -415,106 +422,24 @@ class DeviceController extends AbstractController
             98,   // Scenes Management
         ];
 
-        // Collect unique client clusters across all endpoints
-        $clientClusters = [];
+        $sourceColumn = $matchServers ? 'client_clusters' : 'server_clusters';
+        $clusterIds = [];
         foreach ($endpoints as $endpoint) {
-            foreach ($endpoint['client_clusters'] ?? [] as $clusterId) {
+            foreach ($endpoint[$sourceColumn] as $clusterId) {
                 if (!\in_array($clusterId, $skipClusters, true)) {
-                    $clientClusters[$clusterId] = true;
+                    $clusterIds[$clusterId] = $clusterId;
                 }
             }
         }
 
-        $compatibilityMap = [];
-        foreach (array_keys($clientClusters) as $clusterId) {
-            $devices = $this->deviceRepo->getDevicesWithServerCluster($clusterId, $deviceId, 10);
-            $total = $this->deviceRepo->countDevicesWithServerCluster($clusterId, $deviceId);
-
-            if ($total > 0) {
-                $compatibilityMap[$clusterId] = [
-                    'name' => $this->matterRegistry->getClusterName($clusterId),
-                    'devices' => $devices,
-                    'total' => $total,
-                ];
-            }
-        }
-
-        return $compatibilityMap;
-    }
-
-    /**
-     * Build a map of devices that can consume this device's server clusters.
-     * For each server cluster on this device, find devices with matching client clusters.
-     *
-     * @return array<int, array{name: string, devices: array, total: int}>
-     */
-    private function buildInverseCompatibilityMap(int $deviceId, array $endpoints): array
-    {
-        // System/infrastructure clusters to skip (not interesting for device-to-device communication)
-        $skipClusters = [
-            3,    // Identify
-            4,    // Groups
-            5,    // Scenes (legacy)
-            29,   // Descriptor
-            30,   // Binding (meta-cluster, not a capability)
-            31,   // Access Control
-            40,   // Basic Information
-            41,   // OTA Software Update Provider
-            42,   // OTA Software Update Requestor
-            43,   // Localization Configuration
-            44,   // Time Format Localization
-            45,   // Unit Localization
-            46,   // Power Source Configuration
-            47,   // Power Source
-            48,   // General Commissioning
-            49,   // Network Commissioning
-            50,   // Diagnostic Logs
-            51,   // General Diagnostics
-            52,   // Software Diagnostics
-            53,   // Thread Network Diagnostics
-            54,   // WiFi Network Diagnostics
-            55,   // Ethernet Network Diagnostics
-            56,   // Time Synchronization
-            57,   // Bridged Device Basic Information
-            60,   // Administrator Commissioning
-            62,   // Node Operational Credentials
-            63,   // Group Key Management
-            64,   // Fixed Label
-            65,   // User Label
-            98,   // Scenes Management
-        ];
-
-        // Collect unique server clusters across all endpoints
-        $serverClusters = [];
-        foreach ($endpoints as $endpoint) {
-            foreach ($endpoint['server_clusters'] ?? [] as $clusterId) {
-                if (!\in_array($clusterId, $skipClusters, true)) {
-                    $serverClusters[$clusterId] = true;
-                }
-            }
-        }
-
-        // Count matches for every candidate cluster in one query, then fetch
-        // sample devices only for the clusters that actually have any — instead
-        // of a count+select pair per cluster (an N+1 that dominated the device
-        // page's query time).
-        $clusterIds = array_keys($serverClusters);
-        $totals = $this->deviceRepo->countDevicesWithClientClusters($clusterIds, $deviceId);
-
-        $compatibilityMap = [];
+        $matches = $this->deviceRepo->getCompatibilitySamples(array_values($clusterIds), $deviceId, $matchServers);
+        $map = [];
         foreach ($clusterIds as $clusterId) {
-            $total = $totals[$clusterId] ?? 0;
-            if ($total <= 0) {
-                continue;
+            if (isset($matches[$clusterId])) {
+                $map[$clusterId] = ['name' => $this->matterRegistry->getClusterName($clusterId)] + $matches[$clusterId];
             }
-
-            $compatibilityMap[$clusterId] = [
-                'name' => $this->matterRegistry->getClusterName($clusterId),
-                'devices' => $this->deviceRepo->getDevicesWithClientCluster($clusterId, $deviceId, 10),
-                'total' => $total,
-            ];
         }
 
-        return $compatibilityMap;
+        return $map;
     }
 }

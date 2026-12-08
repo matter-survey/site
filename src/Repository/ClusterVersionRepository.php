@@ -18,6 +18,28 @@ class ClusterVersionRepository extends ServiceEntityRepository
         parent::__construct($registry, ClusterVersion::class);
     }
 
+    /** @return array<int, string> */
+    public function findEarliestReleaseByCluster(): array
+    {
+        return $this->getEntityManager()->getConnection()->fetchAllKeyValue(
+            "SELECT cluster_id, MIN(matter_version) FROM cluster_versions WHERE matter_version != 'master' GROUP BY cluster_id"
+        );
+    }
+
+    /**
+     * @return list<array{matterVersion: string, clusterRevision: ?int}>
+     */
+    public function findTimeline(int $clusterId): array
+    {
+        return $this->createQueryBuilder('cv')
+            ->select('cv.matterVersion', 'cv.clusterRevision')
+            ->where('cv.clusterId = :id')
+            ->setParameter('id', $clusterId)
+            ->orderBy('cv.matterVersion', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     /**
      * @return list<ClusterVersion> ordered by Matter version ascending
      */

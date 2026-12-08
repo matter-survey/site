@@ -38,7 +38,7 @@ final class AeoLedeService
 
         if ($endpointCount > 0) {
             return sprintf(
-                '%s is a Matter device %s with %d %s.',
+                '%s is a Matter device %s with %d %s observed across reported versions.',
                 $subject,
                 $identifier,
                 $endpointCount,

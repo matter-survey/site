@@ -240,6 +240,12 @@ final class DeviceRepositoryExtraTest extends KernelTestCase
         $seedDevice(990002, [8801]);
         $excludedDeviceId = $seedDevice(990003, [8802]);
 
+        $matches = $this->repository->getCompatibilitySamples([8801, 8802], $excludedDeviceId, false);
+        $this->assertSame(2, $matches[8801]['total']);
+        $this->assertSame(1, $matches[8802]['total']);
+        $this->assertSame(['Client Combo 990001'], array_column($matches[8802]['devices'], 'product_name'));
+        $this->assertSame([], $this->repository->getCompatibilitySamples([8801], $excludedDeviceId, true));
+
         $counts = $this->repository->countDevicesWithClientClusters([8801, 8802], $excludedDeviceId);
 
         $this->assertSame(2, $counts[8801] ?? null);

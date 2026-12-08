@@ -453,6 +453,8 @@ capabilities:
     clusters:
       - id: 98   # Scenes Management
         role: server
+      - id: 5    # Scenes (legacy)
+        role: server
     actions:
       - cmd: 0    # AddScene
         friendly: "Save current state as a scene"

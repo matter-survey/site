@@ -149,6 +149,12 @@ device:
 
 # Device detail page
 device_detail:
+    scene_storage: "Scene storage"
+    stores_scenes: "Stores scenes"
+    scene_storage_help: "At least one reported version exposes a Scenes server cluster, so a controller can ask the device to store and recall its state."
+    endpoint_scope: "Distinct endpoint IDs observed across reported versions"
+    last_observed_version: "Last observed version"
+    hardware: "hardware"
     vendor: "Vendor"
     vendor_id: "Vendor ID"
     product_id: "Product ID"

@@ -524,7 +524,6 @@
                 <span class="badge badge-category">{{ cluster.category|capitalize }}</span>
             </div>
             {% endif %}
-            {% set latestSnapshot = versionHistory|default([])|last %}
             {% if latestSnapshot and latestSnapshot.apiMaturity %}
             <div class="meta-item">
                 <span class="badge badge-{{ latestSnapshot.apiMaturity }}">{{ latestSnapshot.apiMaturity|capitalize }}</span>

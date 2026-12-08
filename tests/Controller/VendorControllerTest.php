@@ -40,6 +40,9 @@ final class VendorControllerTest extends KernelTestCase
             ->assertSeeIn('.vendor-header h1', 'Eve')
             ->assertSeeIn('.vendor-header .meta', 'Vendor ID: 4874')
             ->assertSeeIn('.vendor-header .meta', '3 devices')
+            ->assertSeeIn('.vendor-analytics', '2/3 devices')
+            ->assertSeeIn('.vendor-analytics', 'Occupancy Sensor: 1')
+            ->assertSeeIn('.vendor-analytics', 'On/Off: 1')
             ->assertSeeIn('.device-list', 'Eve Motion')
             ->assertSeeIn('.device-list', 'Eve Energy')
             ->assertSeeIn('.device-list', 'Eve Door & Window');
