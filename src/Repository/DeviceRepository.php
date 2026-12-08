@@ -265,14 +265,18 @@ class DeviceRepository
      */
     public function getFilteredDevices(array $filters, int $limit = 100, int $offset = 0): array
     {
+        if ([] === $filters) {
+            return $this->getProductPage($limit, $offset);
+        }
+
         $qb = $this->db->createQueryBuilder()
             ->select('*')
             ->from('device_summary')
             ->orderBy('submission_count', 'DESC')
             ->addOrderBy('last_seen', 'DESC')
+            ->addOrderBy('id', 'ASC')
             ->setMaxResults($limit)
             ->setFirstResult($offset);
-
         $this->applyFilters($qb, $filters);
 
         return $this->attachNameAmbiguity(
@@ -298,6 +302,10 @@ class DeviceRepository
      */
     public function getFilteredDeviceCount(array $filters): int
     {
+        if ([] === $filters) {
+            return (int) $this->db->fetchOne('SELECT COUNT(*) FROM products');
+        }
+
         $qb = $this->db->createQueryBuilder()
             ->select('COUNT(*)')
             ->from('device_summary');
@@ -783,19 +791,9 @@ class DeviceRepository
 
     public function getDeviceBySlug(string $slug): ?array
     {
-        $result = $this->db->createQueryBuilder()
-            ->select('*')
-            ->from('device_summary')
-            ->where('slug = :slug')
-            ->setParameter('slug', $slug)
-            ->executeQuery()
-            ->fetchAssociative();
+        $id = $this->db->fetchOne('SELECT id FROM products WHERE slug = ?', [$slug]);
 
-        if (!$result) {
-            return null;
-        }
-
-        return $this->attachNameAmbiguity([$result])[0];
+        return false === $id ? null : $this->getDevice((int) $id);
     }
 
     /**
@@ -876,7 +874,8 @@ class DeviceRepository
             ->from('product_endpoints')
             ->where('device_id = :device_id')
             ->setParameter('device_id', $deviceId, ParameterType::INTEGER)
-            ->orderBy('software_version', 'DESC')
+            ->orderBy('MAX(last_seen) OVER (PARTITION BY hardware_version, software_version)', 'DESC')
+            ->addOrderBy('software_version', 'DESC')
             ->addOrderBy('hardware_version', 'DESC')
             ->addOrderBy('endpoint_id')
             ->executeQuery()
@@ -954,7 +953,8 @@ class DeviceRepository
             ->where('device_id = :device_id')
             ->setParameter('device_id', $deviceId, ParameterType::INTEGER)
             ->groupBy('hardware_version', 'software_version')
-            ->orderBy('software_version', 'DESC')
+            ->orderBy('MAX(last_seen)', 'DESC')
+            ->addOrderBy('software_version', 'DESC')
             ->addOrderBy('hardware_version', 'DESC')
             ->executeQuery()
             ->fetchAllAssociative();
@@ -995,19 +995,52 @@ class DeviceRepository
      */
     public function getDevicesByVendor(int $vendorFk, int $limit = 100, int $offset = 0): array
     {
-        $rows = $this->db->createQueryBuilder()
-            ->select('*')
-            ->from('device_summary')
-            ->where('vendor_fk = :vendor_fk')
-            ->setParameter('vendor_fk', $vendorFk, ParameterType::INTEGER)
+        return $this->getProductPage($limit, $offset, $vendorFk);
+    }
+
+    private function getProductPage(int $limit, int $offset, ?int $vendorFk = null): array
+    {
+        $page = $this->db->createQueryBuilder()
+            ->select('id')
+            ->from('products')
             ->orderBy('submission_count', 'DESC')
             ->addOrderBy('last_seen', 'DESC')
+            ->addOrderBy('id', 'ASC')
             ->setMaxResults($limit)
-            ->setFirstResult($offset)
-            ->executeQuery()
-            ->fetchAllAssociative();
+            ->setFirstResult($offset);
+        if (null !== $vendorFk) {
+            $page->where('vendor_fk = :vendor')->setParameter('vendor', $vendorFk, ParameterType::INTEGER);
+        }
 
-        return $this->attachNameAmbiguity($rows);
+        return $this->attachNameAmbiguity($this->getSummariesForIds($page->executeQuery()->fetchFirstColumn()));
+    }
+
+    /**
+     * @param list<int|string> $ids Product IDs in display order
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getSummariesForIds(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        // Bound IDs let SQLite restrict the grouped view before expanding endpoint JSON.
+        $rows = $this->db->executeQuery(
+            'SELECT * FROM device_summary WHERE id IN (?)',
+            [$ids],
+            [ArrayParameterType::INTEGER],
+        )->fetchAllAssociativeIndexed();
+
+        $summaries = [];
+        foreach ($ids as $id) {
+            if (isset($rows[$id])) {
+                $summaries[] = ['id' => (int) $id] + $rows[$id];
+            }
+        }
+
+        return $summaries;
     }
 
     /**
@@ -1065,25 +1098,13 @@ class DeviceRepository
      */
     public function getDevicesByDeviceType(int $deviceTypeId, int $limit = 50, int $offset = 0, string $sort = 'recent'): array
     {
-        $orderBy = match ($sort) {
-            'name' => 'ds.product_name ASC, ds.vendor_name ASC',
-            default => 'ds.submission_count DESC, ds.last_seen DESC',
-        };
-
-        return $this->db->createQueryBuilder()
-            ->select('DISTINCT ds.*')
-            ->from('device_summary', 'ds')
-            ->join('ds', 'product_endpoints', 'pe', 'ds.id = pe.device_id')
-            ->where('EXISTS (
-                SELECT 1 FROM json_each(pe.device_types)
-                WHERE json_extract(value, "$.id") = :device_type_id
-            )')
-            ->orderBy($orderBy)
-            ->setMaxResults($limit)
-            ->setFirstResult($offset)
-            ->setParameter('device_type_id', $deviceTypeId, ParameterType::INTEGER)
-            ->executeQuery()
-            ->fetchAllAssociative();
+        return $this->getEndpointMatchPage(
+            'EXISTS (SELECT 1 FROM json_each(pe.device_types) WHERE json_extract(value, "$.id") = :match_id)',
+            $deviceTypeId,
+            $limit,
+            $offset,
+            $sort,
+        );
     }
 
     /**
@@ -1355,6 +1376,44 @@ class DeviceRepository
     }
 
     /**
+     * @param list<int> $clusterIds
+     *
+     * @return array<int, array{total: int, devices: list<array<string, mixed>>}>
+     */
+    public function getCompatibilitySamples(array $clusterIds, int $excludeDeviceId, bool $matchServers): array
+    {
+        if ([] === $clusterIds) {
+            return [];
+        }
+
+        $column = $matchServers ? 'server_clusters' : 'client_clusters';
+        $rows = $this->db->executeQuery(
+            "WITH matches AS (
+                SELECT DISTINCT pe.device_id, je.value AS cluster_id
+                FROM product_endpoints pe JOIN json_each(NULLIF(pe.{$column}, '')) je
+                WHERE pe.device_id != :device_id AND je.value IN (:cluster_ids)
+            ), ranked AS (
+                SELECT m.cluster_id, p.id, p.slug, p.product_name, COALESCE(v.name, p.vendor_name) AS vendor_name,
+                    COUNT(*) OVER (PARTITION BY m.cluster_id) AS total,
+                    ROW_NUMBER() OVER (PARTITION BY m.cluster_id ORDER BY p.submission_count DESC, p.id) AS position
+                FROM matches m JOIN products p ON p.id = m.device_id LEFT JOIN vendors v ON v.id = p.vendor_fk
+            )
+            SELECT * FROM ranked WHERE position <= 10 ORDER BY cluster_id, position",
+            ['device_id' => $excludeDeviceId, 'cluster_ids' => $clusterIds],
+            ['device_id' => ParameterType::INTEGER, 'cluster_ids' => ArrayParameterType::INTEGER],
+        );
+
+        $matches = [];
+        foreach ($rows->iterateAssociative() as $row) {
+            $cluster = (int) $row['cluster_id'];
+            $matches[$cluster] ??= ['total' => (int) $row['total'], 'devices' => []];
+            $matches[$cluster]['devices'][] = $row;
+        }
+
+        return $matches;
+    }
+
+    /**
      * Get devices that have a specific cluster as a SERVER.
      * This finds devices that "provide" a capability (can be controlled/read from).
      *
@@ -1505,19 +1564,40 @@ class DeviceRepository
      */
     public function getDevicesByCluster(int $clusterId, int $limit = 50, int $offset = 0): array
     {
-        return $this->db->createQueryBuilder()
-            ->select('DISTINCT ds.*')
-            ->from('device_summary', 'ds')
-            ->join('ds', 'product_endpoints', 'pe', 'ds.id = pe.device_id')
-            ->where('EXISTS (SELECT 1 FROM json_each(pe.server_clusters) WHERE value = :cluster_id)'
-                .' OR EXISTS (SELECT 1 FROM json_each(pe.client_clusters) WHERE value = :cluster_id)')
-            ->orderBy('ds.submission_count', 'DESC')
-            ->addOrderBy('ds.last_seen', 'DESC')
+        return $this->getEndpointMatchPage(
+            'EXISTS (SELECT 1 FROM json_each(pe.server_clusters) WHERE value = :match_id)'
+                .' OR EXISTS (SELECT 1 FROM json_each(pe.client_clusters) WHERE value = :match_id)',
+            $clusterId,
+            $limit,
+            $offset,
+            'recent',
+        );
+    }
+
+    private function getEndpointMatchPage(string $predicate, int $matchId, int $limit, int $offset, string $sort): array
+    {
+        $matches = $this->db->createQueryBuilder()
+            ->select('pe.device_id')
+            ->from('product_endpoints', 'pe')
+            ->where($predicate);
+
+        $page = $this->db->createQueryBuilder()
+            ->select('p.id')
+            ->from('products', 'p')
+            ->where('p.id IN ('.$matches->getSQL().')')
+            ->setParameter('match_id', $matchId, ParameterType::INTEGER)
             ->setMaxResults($limit)
-            ->setFirstResult($offset)
-            ->setParameter('cluster_id', $clusterId, ParameterType::INTEGER)
-            ->executeQuery()
-            ->fetchAllAssociative();
+            ->setFirstResult($offset);
+
+        if ('name' === $sort) {
+            $page->leftJoin('p', 'vendors', 'v', 'v.id = p.vendor_fk')
+                ->orderBy('p.product_name')
+                ->addOrderBy('COALESCE(v.name, p.vendor_name)');
+        } else {
+            $page->orderBy('p.submission_count', 'DESC')->addOrderBy('p.last_seen', 'DESC');
+        }
+
+        return $this->getSummariesForIds($page->addOrderBy('p.id')->executeQuery()->fetchFirstColumn());
     }
 
     /**
@@ -1600,9 +1680,11 @@ class DeviceRepository
             ->select(
                 'CAST(json_extract(json_each.value, "$.id") AS INTEGER) as device_type_id',
                 'COUNT(DISTINCT pe.device_id) as product_count',
+                'dt.name',
             )
             ->from('product_endpoints', 'pe')
             ->from('json_each(pe.device_types)')
+            ->leftJoin('json_each(pe.device_types)', 'device_types', 'dt', 'dt.id = CAST(json_extract(json_each.value, "$.id") AS INTEGER)')
             ->join('pe', 'products', 'p', 'pe.device_id = p.id')
             ->where('p.vendor_fk = :vendor_fk')
             ->andWhere('json_extract(json_each.value, "$.id") IS NOT NULL')
@@ -1626,9 +1708,9 @@ class DeviceRepository
     public function getClusterCapabilitiesByVendor(int $vendorFk): array
     {
         return $this->db->createQueryBuilder()
-            ->select('cluster_id', 'type', 'count')
+            ->select('cluster_id', 'type', 'count', 'name')
             ->from('(
-                SELECT CAST(json_each.value AS INTEGER) as cluster_id, "server" as type, COUNT(DISTINCT pe.device_id) as count
+                SELECT CAST(json_each.value AS INTEGER) as cluster_id, c.name, "server" as type, COUNT(DISTINCT pe.device_id) as count
                 FROM product_endpoints pe
                 JOIN products p ON pe.device_id = p.id, json_each(pe.server_clusters)
                 LEFT JOIN clusters c ON c.id = CAST(json_each.value AS INTEGER)
@@ -1636,7 +1718,7 @@ class DeviceRepository
                   AND (c.category IS NULL OR c.category != "utility")
                 GROUP BY CAST(json_each.value AS INTEGER)
                 UNION ALL
-                SELECT CAST(json_each.value AS INTEGER) as cluster_id, "client" as type, COUNT(DISTINCT pe.device_id) as count
+                SELECT CAST(json_each.value AS INTEGER) as cluster_id, c.name, "client" as type, COUNT(DISTINCT pe.device_id) as count
                 FROM product_endpoints pe
                 JOIN products p ON pe.device_id = p.id, json_each(pe.client_clusters)
                 LEFT JOIN clusters c ON c.id = CAST(json_each.value AS INTEGER)
@@ -1659,12 +1741,18 @@ class DeviceRepository
     {
         $result = $this->db->createQueryBuilder()
             ->select(
-                'COUNT(DISTINCT p.id) as total',
-                'COUNT(DISTINCT CASE WHEN ds.supports_binding = 1 THEN p.id END) as with_binding',
+                'COUNT(*) as total',
+                'COUNT(CASE WHEN EXISTS (
+                    SELECT 1 FROM product_endpoints pe
+                    WHERE pe.device_id = p.id AND (
+                        EXISTS (SELECT 1 FROM json_each(pe.server_clusters) WHERE value = :binding)
+                        OR EXISTS (SELECT 1 FROM json_each(pe.client_clusters) WHERE value = :binding)
+                    )
+                ) THEN 1 END) as with_binding',
             )
             ->from('products', 'p')
-            ->leftJoin('p', 'device_summary', 'ds', 'p.id = ds.id')
             ->where('p.vendor_fk = :vendor_fk')
+            ->setParameter('binding', self::BINDING_CLUSTER_ID, ParameterType::INTEGER)
             ->setParameter('vendor_fk', $vendorFk, ParameterType::INTEGER)
             ->executeQuery()
             ->fetchAssociative() ?: [];

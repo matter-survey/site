@@ -95,7 +95,8 @@ class VendorController extends AbstractController
         $offset = ($page - 1) * $perPage;
 
         $devices = $this->deviceRepo->getDevicesByVendor($vendor->getId(), $perPage, $offset);
-        $totalDevices = $this->deviceRepo->getDeviceCountByVendor($vendor->getId());
+        $bindingStats = $this->deviceRepo->getBindingSupportByVendor($vendor->getId());
+        $totalDevices = $bindingStats['total'];
         $totalPages = max(1, (int) ceil($totalDevices / $perPage));
 
         // Get products from DCL registry for this vendor (by specId)
@@ -105,19 +106,16 @@ class VendorController extends AbstractController
         // Fetch analytics data
         $deviceTypeDistribution = $this->deviceRepo->getDeviceTypeDistributionByVendor($vendor->getId());
         $clusterCapabilities = $this->deviceRepo->getClusterCapabilitiesByVendor($vendor->getId());
-        $bindingStats = $this->deviceRepo->getBindingSupportByVendor($vendor->getId());
 
-        // Enrich device types with names from MatterRegistry
         $enrichedDeviceTypes = array_map(fn (array $dt): array => [
             'id' => $dt['device_type_id'],
-            'name' => $this->matterRegistry->getDeviceTypeMetadata((int) $dt['device_type_id'])['name'] ?? 'Unknown',
+            'name' => $dt['name'] ?? 'Unknown',
             'count' => $dt['product_count'],
         ], $deviceTypeDistribution);
 
-        // Enrich clusters with names from MatterRegistry
         $enrichedClusters = array_map(fn (array $c): array => [
             'id' => $c['cluster_id'],
-            'name' => $this->matterRegistry->getClusterName((int) $c['cluster_id']),
+            'name' => $c['name'] ?? \sprintf('Cluster 0x%04X', $c['cluster_id']),
             'type' => $c['type'],
             'count' => $c['count'],
         ], $clusterCapabilities);

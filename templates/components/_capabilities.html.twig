@@ -15,6 +15,9 @@
     <div class="capabilities-header">
         <div class="capabilities-title">
             <h3>What This Device Can Do</h3>
+            {% if observedVersion and (observedVersion.software_version is not null or observedVersion.hardware_version is not null) %}
+                <span>{{ 'device_detail.last_observed_version'|trans }}{% if observedVersion.software_version is not null %}: {{ observedVersion.software_version }}{% endif %}{% if observedVersion.hardware_version is not null %} ({{ 'device_detail.hardware'|trans }} {{ observedVersion.hardware_version }}){% endif %}</span>
+            {% endif %}
             {% if capabilities.deviceCategory %}
                 <span class="device-category-badge">{{ capabilities.deviceCategory|capitalize }}</span>
             {% endif %}

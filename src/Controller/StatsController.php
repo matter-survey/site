@@ -18,6 +18,8 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Cache\CacheInterface;
+use Symfony\Contracts\Cache\ItemInterface;
 
 class StatsController extends AbstractController
 {
@@ -31,6 +33,7 @@ class StatsController extends AbstractController
         private readonly ChartFactory $chartFactory,
         private readonly DeviceScoreService $deviceScoreService,
         private readonly DeviceTypeRepository $deviceTypeRepo,
+        private readonly CacheInterface $cache,
     ) {
     }
 
@@ -260,9 +263,8 @@ class StatsController extends AbstractController
     #[Route('/device-types/{type}', name: 'stats_device_type_show', requirements: ['type' => '\d+'], methods: ['GET'])]
     public function deviceTypeShow(int $type, Request $request): Response
     {
-        $metadata = $this->matterRegistry->getDeviceTypeMetadata($type);
-
-        if (null === $metadata) {
+        $deviceType = $this->deviceTypeRepo->find($type);
+        if (null === $deviceType) {
             throw new NotFoundHttpException(\sprintf('Device type %d not found', $type));
         }
 
@@ -278,51 +280,53 @@ class StatsController extends AbstractController
 
         // Fetch devices based on sort method
         if ('rating' === $sort) {
-            $devices = $this->deviceScoreService->getDevicesRankedByScore($type, $limit, $offset);
+            $ranked = $this->deviceScoreService->getDevicesRankedByScore($type, $limit, $offset);
+            $deviceScores = [];
+            foreach ($ranked as $row) {
+                $deviceScores[(int) $row['id']] = [
+                    'starRating' => $row['star_rating'],
+                    'overallScore' => $row['overall_score'],
+                    'isCompliant' => $row['is_compliant'],
+                ];
+            }
+            $devices = $this->deviceRepo->getSummariesForIds(array_keys($deviceScores));
         } else {
             $devices = $this->deviceRepo->getDevicesByDeviceType($type, $limit, $offset, $sort);
+            $deviceScores = $this->deviceScoreService->getCachedScoresForDevices(array_column($devices, 'id'));
         }
 
-        $totalDevices = $this->deviceRepo->countDevicesByDeviceType($type);
+        $totalDevices = $this->cache->get('device_type_count.'.$type, function (ItemInterface $item) use ($type): int {
+            $item->expiresAfter(60);
+
+            return $this->deviceRepo->countDevicesByDeviceType($type);
+        });
         $totalPages = (int) ceil($totalDevices / $limit);
-
-        // Fetch cached scores for the devices
-        $deviceIds = array_column($devices, 'id');
-        $deviceScores = $this->deviceScoreService->getCachedScoresForDevices($deviceIds);
-
-        // Get extended data from YAML fixture
-        $extendedData = $this->matterRegistry->getExtendedDeviceType($type);
-
-        // Fetch the actual DeviceType entity for AEO lede/JSON-LD generation.
-        // The existing $deviceType array continues to drive the rest of the
-        // template; the entity is only used by aeo_* / structured_data_*.
-        $deviceTypeEntity = $this->deviceTypeRepo->find($type);
 
         $aeoBreadcrumbs = [
             ['name' => 'Home', 'url' => $this->generateUrl('device_index', [], \Symfony\Component\Routing\Generator\UrlGeneratorInterface::ABSOLUTE_URL)],
             ['name' => 'Device Types', 'url' => $this->generateUrl('stats_device_types', [], \Symfony\Component\Routing\Generator\UrlGeneratorInterface::ABSOLUTE_URL)],
-            ['name' => $metadata['name'], 'url' => $this->generateUrl('stats_device_type_show', ['type' => $type], \Symfony\Component\Routing\Generator\UrlGeneratorInterface::ABSOLUTE_URL)],
+            ['name' => $deviceType->getName(), 'url' => $this->generateUrl('stats_device_type_show', ['type' => $type], \Symfony\Component\Routing\Generator\UrlGeneratorInterface::ABSOLUTE_URL)],
         ];
 
         return $this->render('stats/device_type_show.html.twig', [
             'deviceType' => [
                 'id' => $type,
-                'hexId' => $this->matterRegistry->getDeviceTypeHexId($type),
-                'name' => $metadata['name'],
-                'description' => $extendedData['description'] ?? $metadata['description'] ?? '',
-                'specVersion' => $metadata['specVersion'] ?? null,
-                'icon' => $metadata['icon'] ?? 'device',
-                'category' => $metadata['category'] ?? null,
-                'displayCategory' => $metadata['displayCategory'] ?? 'System',
-                'class' => $extendedData['class'] ?? null,
-                'scope' => $extendedData['scope'] ?? null,
-                'superset' => $extendedData['superset'] ?? null,
+                'hexId' => $deviceType->getHexId(),
+                'name' => $deviceType->getName(),
+                'description' => $deviceType->getDescription() ?? '',
+                'specVersion' => $deviceType->getSpecVersion(),
+                'icon' => $deviceType->getIcon() ?? 'device',
+                'category' => $deviceType->getCategory(),
+                'displayCategory' => $deviceType->getDisplayCategory() ?? 'System',
+                'class' => $deviceType->getDeviceClass(),
+                'scope' => $deviceType->getScope(),
+                'superset' => $deviceType->getSuperset(),
             ],
-            'deviceTypeEntity' => $deviceTypeEntity,
-            'mandatoryServerClusters' => $this->matterRegistry->getMandatoryServerClusters($type),
-            'optionalServerClusters' => $this->matterRegistry->getOptionalServerClusters($type),
-            'mandatoryClientClusters' => $this->matterRegistry->getMandatoryClientClusters($type),
-            'optionalClientClusters' => $this->matterRegistry->getOptionalClientClusters($type),
+            'deviceTypeEntity' => $deviceType,
+            'mandatoryServerClusters' => $deviceType->getMandatoryServerClusters(),
+            'optionalServerClusters' => $deviceType->getOptionalServerClusters(),
+            'mandatoryClientClusters' => $deviceType->getMandatoryClientClusters(),
+            'optionalClientClusters' => $deviceType->getOptionalClientClusters(),
             'devices' => $devices,
             'deviceScores' => $deviceScores,
             'totalDevices' => $totalDevices,
@@ -330,7 +334,7 @@ class StatsController extends AbstractController
             'totalPages' => $totalPages,
             'currentSort' => $sort,
             'matterRegistry' => $this->matterRegistry,
-            'aeoDateModified' => $deviceTypeEntity?->getUpdatedAt(),
+            'aeoDateModified' => $deviceType->getUpdatedAt(),
             'aeoBreadcrumbs' => $aeoBreadcrumbs,
         ]);
     }
@@ -402,10 +406,14 @@ class StatsController extends AbstractController
         $deviceTypesRequiring = $this->deviceRepo->getDeviceTypesRequiringCluster($cluster->getId());
 
         // Per-Matter-version history (one row per release the cluster appears in)
-        $versionHistory = $this->clusterVersionRepo->findByClusterId($cluster->getId());
-        $latestSnapshot = [] !== $versionHistory ? end($versionHistory) : null;
-        $aeoCommandCount = $latestSnapshot ? \count($latestSnapshot->getCommands() ?? []) : 0;
-        $aeoAttributeCount = $latestSnapshot ? \count($latestSnapshot->getAttributes() ?? []) : 0;
+        $versionHistory = $this->clusterVersionRepo->findTimeline($cluster->getId());
+        $latestVersion = end($versionHistory);
+        $latestSnapshot = $latestVersion ? $this->clusterVersionRepo->find([
+            'clusterId' => $cluster->getId(),
+            'matterVersion' => $latestVersion['matterVersion'],
+        ]) : null;
+        $aeoCommandCount = \count($latestSnapshot?->getCommands() ?? []);
+        $aeoAttributeCount = \count($latestSnapshot?->getAttributes() ?? []);
 
         $aeoBreadcrumbs = [
             ['name' => 'Home', 'url' => $this->generateUrl('device_index', [], \Symfony\Component\Routing\Generator\UrlGeneratorInterface::ABSOLUTE_URL)],
@@ -424,6 +432,7 @@ class StatsController extends AbstractController
             'matterRegistry' => $this->matterRegistry,
             'aeoMandatoryForCount' => \count($deviceTypesRequiring),
             'aeoCommandCount' => $aeoCommandCount,
+            'latestSnapshot' => $latestSnapshot,
             'aeoAttributeCount' => $aeoAttributeCount,
             'aeoDateModified' => $cluster->getUpdatedAt(),
             'aeoBreadcrumbs' => $aeoBreadcrumbs,
@@ -451,7 +460,7 @@ class StatsController extends AbstractController
             throw new NotFoundHttpException(\sprintf('Cluster %s did not exist in Matter %s', $hexId, $matterVersion));
         }
 
-        $versionHistory = $this->clusterVersionRepo->findByClusterId($cluster->getId());
+        $versionHistory = $this->clusterVersionRepo->findTimeline($cluster->getId());
 
         $aeoBreadcrumbs = [
             ['name' => 'Home', 'url' => $this->generateUrl('device_index', [], \Symfony\Component\Routing\Generator\UrlGeneratorInterface::ABSOLUTE_URL)],

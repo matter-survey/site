@@ -675,7 +675,7 @@
                         <div class="device-card-header">
                             <h3>{{ device.product_name ?? 'Unknown Product' }}</h3>
                             {% if score %}
-                                {{ starsBadge(score.star_rating, score.overall_score, score.is_compliant) }}
+                                {{ starsBadge(score.starRating, score.overallScore, score.isCompliant) }}
                             {% endif %}
                         </div>
                         <div class="vendor">{{ device.vendor_name ?? 'Unknown Vendor' }}</div>

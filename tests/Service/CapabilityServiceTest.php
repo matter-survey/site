@@ -23,6 +23,18 @@ final class CapabilityServiceTest extends KernelTestCase
         $this->capabilityService = self::getContainer()->get(CapabilityService::class);
     }
 
+    public function testLegacyScenesServerSupportsSavedPresets(): void
+    {
+        $result = $this->capabilityService->analyzeCapabilities([[
+            'endpoint_id' => 1,
+            'device_types' => [256],
+            'server_clusters' => [5],
+            'client_clusters' => [],
+        ]]);
+
+        $this->assertArrayHasKey('scenes', $result['supported']);
+    }
+
     public function testBasicCapabilityDetectionWithoutFeatures(): void
     {
         // Test a simple capability that only requires cluster presence (no feature check)

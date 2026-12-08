@@ -452,7 +452,7 @@ class MatterRegistry
 
         $clusterEntities = $this->clusterRepository->findAll();
         $latestSnapshots = $this->loadLatestClusterSnapshots();
-        $earliestVersions = $this->loadEarliestVersionPerCluster();
+        $earliestVersions = $this->clusterVersionRepository?->findEarliestReleaseByCluster() ?? [];
 
         foreach ($clusterEntities as $cluster) {
             $this->clusters[$cluster->getId()] = $this->clusterEntityToArray(
@@ -485,32 +485,6 @@ class MatterRegistry
         }
 
         return $byId;
-    }
-
-    /**
-     * Map of cluster id → earliest matterVersion the cluster appears in. Excludes
-     * "master" because that's the work-in-progress ref, not a released spec.
-     *
-     * @return array<int, string>
-     */
-    private function loadEarliestVersionPerCluster(): array
-    {
-        if (!$this->clusterVersionRepository instanceof ClusterVersionRepository) {
-            return [];
-        }
-
-        $earliest = [];
-        foreach ($this->clusterVersionRepository->findAll() as $row) {
-            if ('master' === $row->getMatterVersion()) {
-                continue;
-            }
-            $clusterId = $row->getClusterId();
-            if (!isset($earliest[$clusterId]) || $row->getMatterVersion() < $earliest[$clusterId]) {
-                $earliest[$clusterId] = $row->getMatterVersion();
-            }
-        }
-
-        return $earliest;
     }
 
     /**

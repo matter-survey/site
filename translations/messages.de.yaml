@@ -149,6 +149,12 @@ device:
 
 # Device detail page
 device_detail:
+    scene_storage: "Szenenspeicher"
+    stores_scenes: "Speichert Szenen"
+    scene_storage_help: "Mindestens eine gemeldete Version stellt einen Szenen-Servercluster bereit. Damit kann ein Controller den Zustand des Geräts speichern und wiederherstellen."
+    endpoint_scope: "Anzahl unterschiedlicher Endpunkt-IDs über alle gemeldeten Versionen hinweg"
+    last_observed_version: "Zuletzt beobachtete Version"
+    hardware: "Hardware"
     vendor: "Hersteller"
     vendor_id: "Hersteller-ID"
     product_id: "Produkt-ID"

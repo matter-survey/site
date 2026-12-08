@@ -599,7 +599,7 @@
                     </label>
                     <label class="filter-option {{ (filters.scenes ?? null) is same as(true) ? 'active' : '' }}">
                         <input type="checkbox" name="scenes" value="1" {{ (filters.scenes ?? null) is same as(true) ? 'checked' : '' }} onchange="this.form.submit()">
-                        <span>Scene control {{ helpTip('Can save and recall preset states as scenes — e.g. a "movie night" scene that sets brightness and color in one step.', 'Scene control') }}</span>
+                        <span>{{ 'device_detail.scene_storage'|trans }} {{ helpTip('device_detail.scene_storage_help'|trans, 'device_detail.scene_storage'|trans) }}</span>
                         <span class="count">{{ facets.coordination.scenes.with }}</span>
                     </label>
                 </div>
@@ -704,7 +704,7 @@
                                 <a href="{{ path('device_index', filters|merge({connectivity: filters.connectivity|filter(v => v != type)})) }}" title="Remove">&times;</a>
                             </span>
                         {% endfor %}
-                        {% for coordKey, coordLabel in {'binding': 'Binding', 'groups': 'Group control', 'scenes': 'Scene control'} %}
+                        {% for coordKey, coordLabel in {'binding': 'Binding', 'groups': 'Group control', 'scenes': 'device_detail.scene_storage'|trans} %}
                             {% if filters[coordKey] is defined %}
                                 <span class="active-filter">
                                     {{ filters[coordKey] ? 'With' : 'Without' }} {{ coordLabel }}
@@ -817,7 +817,7 @@
                                     <span class="badge badge-groups">Groups</span>
                                 {% endif %}
                                 {% if device.supports_scenes %}
-                                    <span class="badge badge-scenes">Scenes</span>
+                                    <span class="badge badge-scenes">{{ 'device_detail.stores_scenes'|trans }}</span>
                                 {% endif %}
                                 {% if device.connectivity_types %}
                                     {% set connTypes = device.connectivity_types|json_decode %}
@@ -827,7 +827,7 @@
                                         {% endfor %}
                                     {% endif %}
                                 {% endif %}
-                                <span class="badge badge-endpoints" title="Number of logical sub-devices (endpoints) this device exposes">{{ device.endpoint_count }} endpoint{{ device.endpoint_count != 1 ? 's' : '' }}</span>
+                                <span class="badge badge-endpoints" title="{{ 'device_detail.endpoint_scope'|trans }}">{{ device.endpoint_count }} endpoint{{ device.endpoint_count != 1 ? 's' : '' }}</span>
                             </div>
                         </div>
                     {% endfor %}
