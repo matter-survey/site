@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../schema.json
 framework:
     secret: '%env(APP_SECRET)%'
     http_method_override: false
@@ -10,16 +11,18 @@ framework:
         handler_id: null
         cookie_secure: auto
         cookie_samesite: lax
-        storage_factory_id: session.storage.factory.native
-    rate_limiter:
-        api_submit:
-            policy: 'sliding_window'
-            limit: 10
-            interval: '1 minute'
-            cache_pool: cache.app
+        isolate_attributes: true
+
+rate_limiter:
+    api_submit:
+        policy: 'sliding_window'
+        limit: 10
+        interval: '1 minute'
+        cache_pool: cache.app
 
 when@test:
     framework:
-        rate_limiter:
-            api_submit:
-                policy: 'no_limit'
+        test: true
+    rate_limiter:
+        api_submit:
+            policy: 'no_limit'
