@@ -55,6 +55,25 @@ final class ApiAuthenticationTest extends WebTestCase
         $this->assertResponseRedirects('/api/docs.html');
     }
 
+    public function testApiFirewallRequiresApiRole(): void
+    {
+        $client = self::createClient();
+        $user = new User()->setEmail('reader@example.com');
+
+        $client->loginUser($user, 'api');
+        $client->request('GET', '/api/authorization-probe');
+        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+    }
+
+    public function testApiFirewallAcceptsApiRole(): void
+    {
+        $client = self::createClient();
+        $user = new User()->setEmail('reader@example.com')->setRoles(['ROLE_API']);
+        $client->loginUser($user, 'api');
+        $client->request('GET', '/api/authorization-probe');
+        self::assertResponseRedirects('/api/docs.html');
+    }
+
     public function testApiAuthenticationWithInvalidTokenReturnsError(): void
     {
         $client = self::createClient();

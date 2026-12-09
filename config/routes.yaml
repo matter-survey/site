@@ -48,12 +48,26 @@ stats_controllers:
         en: ''
         de: '/de'
 
-page_controllers:
-    resource: ../src/Controller/PageController.php
-    type: attribute
-    prefix:
-        en: ''
-        de: '/de'
+page_about:
+    path:
+        en: /about
+        de: /de/about
+    methods: [GET]
+    template: page/about.html.twig
+
+page_faq:
+    path:
+        en: /faq
+        de: /de/faq
+    methods: [GET]
+    template: page/faq.html.twig
+
+page_glossary:
+    path:
+        en: /glossary
+        de: /de/glossary
+    methods: [GET]
+    template: page/glossary.html.twig
 
 wizard_controllers:
     resource: ../src/Controller/WizardController.php

@@ -1,0 +1,4 @@
+api_authorization_probe:
+    path: /api/authorization-probe
+    controller: App\Controller\ApiController::docsRedirect
+    methods: [GET]
